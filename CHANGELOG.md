@@ -2,7 +2,7 @@
 
 What changes in each release of Plaincontrol. Versions follow [Semantic Versioning](https://semver.org): most releases raise the last number; the middle one goes up for a bigger feature or a change to how Plaincontrol is installed or configured, which the release says.
 
-## Unreleased
+## 0.7.3 — 2026-12-10
 
 - The launcher opens a Claude desktop app window again after the app renamed its New Window menu item.
 
