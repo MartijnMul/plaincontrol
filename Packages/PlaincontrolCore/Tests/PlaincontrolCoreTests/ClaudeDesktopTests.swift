@@ -27,7 +27,7 @@ import Testing
         let resources = app.appending(path: "Contents/Resources")
         try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
         let files = [
-            "nl.json": #"{"U//bQDu9Yk": "Nieuwe sessie in nieuw venster", "other": "Bestand"}"#,
+            "nl.json": #"{"2vdAD6X8CX": "Nieuw venster", "other": "Bestand"}"#,
             "de-DE.json": #"{"U//bQDu9Yk": "Neue Sitzung in neuem Fenster"}"#,
             "fr-FR.json": #"{"other": "Fichier"}"#,
             "broken.json": "not json",
@@ -39,7 +39,7 @@ import Testing
 
         #expect(
             ClaudeDesktop.newWindowMenuTitles(inAppAt: app) == [
-                "New Session in New Window", "Nieuwe sessie in nieuw venster", "Neue Sitzung in neuem Fenster",
+                "New Window", "New Session in New Window", "Nieuw venster", "Neue Sitzung in neuem Fenster",
             ])
     }
 
@@ -48,14 +48,14 @@ import Testing
         defer { try? FileManager.default.removeItem(at: app) }
         try writeAsar(
             [
-                "resources/i18n/nl.json": #"{"U//bQDu9Yk": "Nieuwe sessie in nieuw venster"}"#,
+                "resources/i18n/nl.json": #"{"2vdAD6X8CX": "Nieuw venster"}"#,
                 "resources/i18n/de-DE.json": #"{"U//bQDu9Yk": "Neue Sitzung in neuem Fenster"}"#,
                 "resources/other/fr-FR.json": #"{"U//bQDu9Yk": "Nouvelle session dans une nouvelle fenêtre"}"#,
             ], to: app.appending(path: "Contents/Resources/app.asar"))
 
         #expect(
             ClaudeDesktop.newWindowMenuTitles(inAppAt: app) == [
-                "New Session in New Window", "Nieuwe sessie in nieuw venster", "Neue Sitzung in neuem Fenster",
+                "New Window", "New Session in New Window", "Nieuw venster", "Neue Sitzung in neuem Fenster",
             ])
     }
 
@@ -107,7 +107,7 @@ import Testing
 
     @Test func knowsTheEnglishMenuTitleWithoutTranslations() {
         let app = URL(filePath: "/nonexistent/Claude.app")
-        #expect(ClaudeDesktop.newWindowMenuTitles(inAppAt: app) == ["New Session in New Window"])
+        #expect(ClaudeDesktop.newWindowMenuTitles(inAppAt: app) == ["New Window", "New Session in New Window"])
     }
 
     @Test func readsFoldersAsTheWindowShowsThem() {

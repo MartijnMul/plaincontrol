@@ -3,11 +3,11 @@ import Foundation
 /// The Claude desktop app, whose Code tab runs Claude Code sessions in a window of its own
 /// instead of a terminal.
 ///
-/// The app has no way for other apps to open a session in a window of its own: its links show
-/// a session in its main window, and a link with a folder asks the user to trust that folder
-/// every time, trusted before or not. Its File menu does open a new session in a window of its
-/// own, and the folder picker in that window sets the folder without asking, for any folder
-/// Claude Code has worked in.
+/// The app has no way for other apps to open a session in a folder in a window of its own: a
+/// link with a folder shows the session in its main window and asks the user to trust that
+/// folder every time, trusted before or not, and only a link without a folder opens a window of
+/// its own. Its File menu does open a new session in a window of its own, and the folder picker
+/// in that window sets the folder without asking, for any folder Claude Code has worked in.
 public enum ClaudeDesktop {
     public static let bundleIdentifier = "com.anthropic.claudefordesktop"
 
@@ -27,11 +27,12 @@ public enum ClaudeDesktop {
         return URL(string: "claude://code/new?folder=\(encoded)")!
     }
 
-    /// The English title of the menu item that opens a new session in a window of its own.
-    public static let newWindowMenuTitle = "New Session in New Window"
+    /// The English titles of the menu item that opens a new session in a window of its own:
+    /// New Window now, New Session in New Window in versions before December 2026.
+    public static let newWindowMenuTitles = ["New Window", "New Session in New Window"]
 
-    /// The id of that title in the app's translations.
-    static let newWindowMessageID = "U//bQDu9Yk"
+    /// The ids of those titles in the app's translations.
+    static let newWindowMessageIDs = ["2vdAD6X8CX", "U//bQDu9Yk"]
 
     /// The English label of the folder button in a session's window, `{value}` standing for
     /// the folder, or for the text that asks for one while it has none.
@@ -43,13 +44,13 @@ public enum ClaudeDesktop {
     /// The titles the menu item for a new window has in the languages of the desktop app at
     /// `app`, so it is found whichever language the app shows its menus in.
     public static func newWindowMenuTitles(inAppAt app: URL) -> Set<String> {
-        translations(of: newWindowMessageID, inAppAt: app, archive: "app.asar", directory: "resources/i18n")
-            .union([newWindowMenuTitle])
+        translations(of: newWindowMessageIDs, inAppAt: app, archive: "app.asar", directory: "resources/i18n")
+            .union(newWindowMenuTitles)
     }
 
     /// The labels the folder button has in the languages of the desktop app at `app`.
     public static func folderButtonLabels(inAppAt app: URL) -> Set<String> {
-        translations(of: folderButtonMessageID, inAppAt: app, archive: "ion-dist.asar", directory: "i18n")
+        translations(of: [folderButtonMessageID], inAppAt: app, archive: "ion-dist.asar", directory: "i18n")
             .union([folderButtonLabel])
     }
 
@@ -65,14 +66,14 @@ public enum ClaudeDesktop {
         }
     }
 
-    /// The text of message `id` in each language of the desktop app at `app`. The English text
-    /// is not always among them, so callers add it, also in case an update gives the message
-    /// another id.
+    /// The text of the messages `ids` in each language of the desktop app at `app`. The English
+    /// text is not always among them, so callers add it, also in case an update gives the
+    /// message another id.
     ///
     /// The app keeps its translations as JSON files, one per language, from message ids to
     /// text: in `directory` inside `archive` in `Contents/Resources`, or, before version 4.29,
     /// in `Contents/Resources` itself.
-    static func translations(of id: String, inAppAt app: URL, archive: String, directory: String) -> Set<String> {
+    static func translations(of ids: [String], inAppAt app: URL, archive: String, directory: String) -> Set<String> {
         let resources = app.appending(path: "Contents/Resources", directoryHint: .isDirectory)
         var files: [Data] = []
         if let asar = Asar(contentsOf: resources.appending(path: archive)) {
@@ -85,8 +86,9 @@ public enum ClaudeDesktop {
             (try? Data(contentsOf: file)).map { files.append($0) }
         }
         return Set(
-            files.compactMap { data in
-                (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?[id] as? String
+            files.flatMap { data in
+                let messages = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+                return ids.compactMap { messages[$0] as? String }
             })
     }
 

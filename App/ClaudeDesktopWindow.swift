@@ -5,8 +5,8 @@ import PlaincontrolCore
 
 /// Opens a new Claude Code session in the Claude desktop app in a window of its own, in a
 /// project's folder, through the Accessibility API, as the user would by hand: File › New
-/// Session in New Window, then the folder picker in the new window. The app's links cannot
-/// open a window of their own and ask to trust the folder each time (``ClaudeDesktop``).
+/// Window, then the folder picker in the new window. The app's links open a window of their
+/// own only without a folder, and ask to trust the folder each time (``ClaudeDesktop``).
 ///
 /// Every step is found by what it is, not by English text: the menu item by its title in each
 /// language the app comes in, the folder button by its label in each language or, once it has
