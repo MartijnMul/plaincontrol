@@ -1031,6 +1031,7 @@ private struct WindowSettings: View {
                     columns("On the built-in screen", \.editorBuiltInColumns, layout)
                     columns("On other screens", \.editorExternalColumns, layout)
                 }
+                ScreenOrderSection(model: model, screens: layout.screens)
                 Section {
                     SettingRow(
                         title: "Gap around and between windows", isDefault: layout.gap == WindowLayout().gap,
@@ -1075,6 +1076,125 @@ private struct WindowSettings: View {
                 layout[keyPath: setting] = value
                 config.windows = layout
             }
+        }
+    }
+}
+
+/// The order of the screens a new window tries, each with the side it fills from.
+private struct ScreenOrderSection: View {
+    let model: SettingsModel
+    let screens: [WindowLayout.ScreenRule]
+
+    var body: some View {
+        Section {
+            if screens.isEmpty {
+                Text(
+                    "The screen with the pointer first, then the other screens, then the built-in one, each from the columns nearest you. Add screens to try them first, in an order of your own."
+                )
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(screens.enumerated()), id: \.element.screen) { index, rule in
+                LabeledContent {
+                    HStack(spacing: 6) {
+                        Picker("Fill", selection: fill(at: index)) {
+                            ForEach(WindowLayout.ScreenFill.allCases, id: \.self) { fill in
+                                Text(Self.title(of: fill)).tag(fill)
+                            }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        Button("Move Up", systemImage: "chevron.up") { move(index, by: -1) }
+                            .disabled(index == 0)
+                        Button("Move Down", systemImage: "chevron.down") { move(index, by: 1) }
+                            .disabled(index == screens.count - 1)
+                        Button("Remove", systemImage: "minus.circle") { remove(index) }
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                } label: {
+                    Text("\(index + 1). \(Self.title(of: rule.screen))")
+                    Text(connected(rule.screen).map { "Now \($0)" } ?? "Not connected")
+                }
+            }
+            HStack {
+                Menu("Add Screen") {
+                    ForEach(
+                        WindowLayout.ScreenName.allCases.filter { name in !screens.contains { $0.screen == name } },
+                        id: \.self
+                    ) {
+                        name in
+                        Button(Self.title(of: name)) { add(name) }
+                    }
+                }
+                .fixedSize()
+                .disabled(screens.count == WindowLayout.ScreenName.allCases.count)
+                Spacer()
+                DefaultMark(isDefault: screens.isEmpty, defaultValue: "the screen with the pointer first") {
+                    change { $0 = [] }
+                }
+            }
+        } header: {
+            Text("Screen order")
+        } footer: {
+            if !screens.isEmpty, screens.count < WindowLayout.ScreenName.allCases.count {
+                Text("Screens not in the list come after, in the usual order.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private static func title(of name: WindowLayout.ScreenName) -> String {
+        switch name {
+        case .builtIn: "Built-in screen"
+        case .left: "Screen furthest left"
+        case .right: "Screen furthest right"
+        }
+    }
+
+    private static func title(of fill: WindowLayout.ScreenFill) -> String {
+        switch fill {
+        case .nearest: "Nearest you first"
+        case .fromLeft: "From the left"
+        case .fromRight: "From the right"
+        case .fromMiddle: "From the middle"
+        }
+    }
+
+    /// The name of the screen `name` stands for now, if it is connected.
+    private func connected(_ name: WindowLayout.ScreenName) -> String? {
+        WindowPlacement.index(of: name, in: NSScreen.placementScreens).map { NSScreen.screens[$0].localizedName }
+    }
+
+    private func fill(at index: Int) -> Binding<WindowLayout.ScreenFill> {
+        Binding {
+            screens.indices.contains(index) ? screens[index].fill : .nearest
+        } set: { fill in
+            change { if $0.indices.contains(index) { $0[index].fill = fill } }
+        }
+    }
+
+    private func add(_ name: WindowLayout.ScreenName) {
+        change { $0.append(WindowLayout.ScreenRule(screen: name)) }
+    }
+
+    private func remove(_ index: Int) {
+        change { if $0.indices.contains(index) { $0.remove(at: index) } }
+    }
+
+    private func move(_ index: Int, by offset: Int) {
+        change { screens in
+            guard screens.indices.contains(index), screens.indices.contains(index + offset) else { return }
+            screens.swapAt(index, index + offset)
+        }
+    }
+
+    private func change(_ update: (inout [WindowLayout.ScreenRule]) -> Void) {
+        model.change { config in
+            var layout = config.windows ?? WindowLayout()
+            update(&layout.screens)
+            config.windows = layout
         }
     }
 }

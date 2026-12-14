@@ -61,6 +61,9 @@ public enum HoldKey: String, CaseIterable, Sendable {
 ///   editor:             # columns the editor takes, side by side
 ///     builtIn: 2
 ///     external: 2
+///   screens:            # the screens tried first, in this order; without it, the pointer's screen first
+///     - screen: left      # builtIn, left or right: the other screen furthest left or right
+///       fill: fromRight   # nearest (you), fromLeft, fromRight or fromMiddle
 /// ```
 public struct LauncherConfig: Sendable, Equatable {
     /// The key that opens the launcher when held on its own.
@@ -201,8 +204,9 @@ public enum LauncherConfigFile {
         } else if case .layout(let section) = file.windows {
             let layout = WindowLayout(
                 builtInColumns: section.builtIn ?? 2, externalColumns: section.external ?? 3, gap: section.gap ?? 10,
-                editorBuiltInColumns: section.editor?.builtIn ?? 2, editorExternalColumns: section.editor?.external ?? 2
-            )
+                editorBuiltInColumns: section.editor?.builtIn ?? 2,
+                editorExternalColumns: section.editor?.external ?? 2,
+                screens: try parseScreens(section.screens))
             let columns = [
                 layout.builtInColumns, layout.externalColumns, layout.editorBuiltInColumns,
                 layout.editorExternalColumns,
@@ -239,6 +243,30 @@ public enum LauncherConfigFile {
             zoxide: file.zoxide ?? true, roots: file.roots ?? [], activeDays: file.activeDays ?? 90,
             projects: projects, devCommands: devCommands, commands: commands,
             globalCommands: try parseCommands(file.commands, in: "commands", of: "the commands"), windows: windows)
+    }
+
+    /// The order of the screens in `windows`, each screen at most once.
+    private static func parseScreens(_ entries: [ScreenEntry]?) throws(LauncherConfigError) -> [WindowLayout.ScreenRule]
+    {
+        let screens = try (entries ?? []).map { entry throws(LauncherConfigError) in
+            guard let name = entry.screen, let screen = WindowLayout.ScreenName(rawValue: name) else {
+                let names = WindowLayout.ScreenName.allCases.map(\.rawValue).joined(separator: ", ")
+                throw LauncherConfigError(message: "windows: every screen in screens must be one of \(names).")
+            }
+            var fill = WindowLayout.ScreenFill.nearest
+            if let side = entry.fill {
+                guard let value = WindowLayout.ScreenFill(rawValue: side) else {
+                    let sides = WindowLayout.ScreenFill.allCases.map(\.rawValue).joined(separator: ", ")
+                    throw LauncherConfigError(message: "windows: fill must be one of \(sides).")
+                }
+                fill = value
+            }
+            return WindowLayout.ScreenRule(screen: screen, fill: fill)
+        }
+        if Set(screens.map(\.screen)).count < screens.count {
+            throw LauncherConfigError(message: "windows: screens can name each screen once.")
+        }
+        return screens
     }
 
     /// The commands of a list in the file, each with a name and what to run, the names all
@@ -323,6 +351,12 @@ public enum LauncherConfigFile {
         var external: Int?
         var gap: Double?
         var editor: Columns?
+        var screens: [ScreenEntry]?
+    }
+
+    struct ScreenEntry: Decodable {
+        var screen: String?
+        var fill: String?
     }
 
     struct Columns: Decodable {

@@ -131,6 +131,21 @@ extension LauncherConfigFile.Setting {
                 "editor": Self.object(
                     ["builtIn": count(WindowNotes.builtIn), "external": count(WindowNotes.external)],
                     description: Self.sentence(WindowNotes.editor)),
+                "screens": [
+                    "type": ["array", "null"],
+                    "description": Self.sentence(WindowNotes.screens),
+                    "items": Self.object(
+                        [
+                            "screen": [
+                                "enum": WindowLayout.ScreenName.allCases.map(\.rawValue),
+                                "description": Self.sentence(WindowNotes.screen),
+                            ],
+                            "fill": [
+                                "enum": WindowLayout.ScreenFill.allCases.map(\.rawValue),
+                                "description": Self.sentence(WindowNotes.fill),
+                            ],
+                        ], required: ["screen"]),
+                ],
             ])
             // false leaves the windows to each app; true is the default layout.
             schema["type"] = ["object", "boolean", "null"]

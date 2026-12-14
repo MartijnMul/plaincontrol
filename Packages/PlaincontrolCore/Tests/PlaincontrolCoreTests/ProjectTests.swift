@@ -202,6 +202,12 @@ import Testing
             config.windows
                 == WindowLayout(
                     builtInColumns: 2, externalColumns: 4, gap: 10, editorBuiltInColumns: 2, editorExternalColumns: 3))
+        let screens = try LauncherConfigFile.parse(
+            "windows:\n  screens:\n    - screen: left\n      fill: fromRight\n    - screen: builtIn\n")
+        #expect(
+            screens.windows?.screens == [
+                .init(screen: .left, fill: .fromRight), .init(screen: .builtIn, fill: .nearest),
+            ])
     }
 
     @Test func isEmptyWithoutSettings() throws {
@@ -218,6 +224,14 @@ import Testing
         #expect(throws: LauncherConfigError.self) { try LauncherConfigFile.parse("windows:\n  gap: -1\n") }
         #expect(throws: LauncherConfigError.self) {
             try LauncherConfigFile.parse("windows:\n  editor:\n    builtIn: 9\n")
+        }
+        for screens in [
+            "    - screen: middle", "    - fill: fromLeft", "    - screen: left\n      fill: inside",
+            "    - screen: left\n    - screen: left",
+        ] {
+            #expect(throws: LauncherConfigError.self) {
+                try LauncherConfigFile.parse("windows:\n  screens:\n\(screens)\n")
+            }
         }
     }
 

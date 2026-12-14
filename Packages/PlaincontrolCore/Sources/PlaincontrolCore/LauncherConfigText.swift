@@ -184,6 +184,11 @@ extension LauncherConfigFile {
                     "# to right; one to your left from right to left. The editor takes several columns side",
                     "# by side. Finder and the editor are moved once their window appears. With",
                     "# windows: false, each app places its windows.",
+                    "#",
+                    "# screens puts the screens in an order of your own, each filled from the side you",
+                    "# give; screens it leaves out come after. A screen is builtIn, or left or right: the",
+                    "# other screen furthest left or right. fill is nearest (you), fromLeft, fromRight or",
+                    "# fromMiddle.",
                 ]
             }
         }
@@ -287,7 +292,7 @@ extension LauncherConfigFile {
 
         private static func lines(for layout: WindowLayout) -> [String] {
             let gap = layout.gap == layout.gap.rounded() ? String(Int(layout.gap)) : String(layout.gap)
-            return [
+            var lines: [(line: String, comment: String?)] = [
                 ("windows:", nil),
                 ("  builtIn: \(layout.builtInColumns)", WindowNotes.builtIn),
                 ("  external: \(layout.externalColumns)", WindowNotes.external),
@@ -295,7 +300,13 @@ extension LauncherConfigFile {
                 ("  editor:", WindowNotes.editor),
                 ("    builtIn: \(layout.editorBuiltInColumns)", nil),
                 ("    external: \(layout.editorExternalColumns)", nil),
-            ].map { line, comment in
+            ]
+            if !layout.screens.isEmpty { lines.append(("  screens:", WindowNotes.screens)) }
+            for rule in layout.screens {
+                lines.append(("    - screen: \(rule.screen.rawValue)", nil))
+                if rule.fill != .nearest { lines.append(("      fill: \(rule.fill.rawValue)", nil)) }
+            }
+            return lines.map { line, comment in
                 guard let comment else { return line }
                 return line.padding(toLength: max(16, line.count + 1), withPad: " ", startingAt: 0) + "# \(comment)"
             }
@@ -307,6 +318,9 @@ extension LauncherConfigFile {
             static let external = "columns on every other screen"
             static let gap = "points around and between windows"
             static let editor = "columns the editor takes"
+            static let screens = "the screens tried first, in this order"
+            static let screen = "builtIn, or left or right: the other screen furthest left or right"
+            static let fill = "the side the screen fills from; nearest: nearest you"
         }
 
         /// `path` with the home folder as `~`, as the user would write it.

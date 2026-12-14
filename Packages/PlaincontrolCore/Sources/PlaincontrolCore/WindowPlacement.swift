@@ -15,16 +15,55 @@ public struct WindowLayout: Sendable, Equatable {
     public var editorBuiltInColumns: Int
     /// How many columns the editor takes on every other screen.
     public var editorExternalColumns: Int
+    /// The screens a new window tries first, in this order, each filled from its own side; the
+    /// screens left out come after them, in the usual order. Empty, the usual order: see
+    /// ``WindowPlacement``.
+    public var screens: [ScreenRule]
 
     public init(
         builtInColumns: Int = 2, externalColumns: Int = 3, gap: Double = 10, editorBuiltInColumns: Int = 2,
-        editorExternalColumns: Int = 2
+        editorExternalColumns: Int = 2, screens: [ScreenRule] = []
     ) {
         self.builtInColumns = builtInColumns
         self.externalColumns = externalColumns
         self.gap = gap
         self.editorBuiltInColumns = editorBuiltInColumns
         self.editorExternalColumns = editorExternalColumns
+        self.screens = screens
+    }
+
+    /// A screen the settings put in the order, by where it is, so that the rule holds when the
+    /// same screens are connected again or when two of them have the same name.
+    public enum ScreenName: String, CaseIterable, Sendable {
+        /// The Mac's own screen, such as a laptop's.
+        case builtIn
+        /// The other screen furthest left; with one other screen, that one.
+        case left
+        /// The other screen furthest right; with one other screen, that one.
+        case right
+    }
+
+    /// Which columns of a screen a new window takes first.
+    public enum ScreenFill: String, CaseIterable, Sendable {
+        /// The columns nearest the user first, as ``WindowPlacement`` describes.
+        case nearest
+        /// From left to right.
+        case fromLeft
+        /// From right to left.
+        case fromRight
+        /// From the middle out, the left one first of two as near.
+        case fromMiddle
+    }
+
+    /// One screen in the order the settings give, and the side it fills from.
+    public struct ScreenRule: Sendable, Equatable {
+        public var screen: ScreenName
+        public var fill: ScreenFill
+
+        public init(screen: ScreenName, fill: ScreenFill = .nearest) {
+            self.screen = screen
+            self.fill = fill
+        }
     }
 
     /// How many columns a window of `action` takes on `screen`, at most all of them.
@@ -54,6 +93,12 @@ public struct WindowLayout: Sendable, Equatable {
 /// external screens before the built-in one gets the window. When no columns can
 /// be had, the window goes in the best columns of the built-in screen, in front of what is
 /// there.
+///
+/// The settings can give the order of the screens instead, each with the side it fills from
+/// (``WindowLayout/screens``). Then the screens they name come first, in that order, and the
+/// others after them as above; a new window takes free columns on any of them before windows
+/// slide to make room, and goes in front of what is there on the first of them when no columns
+/// can be had.
 ///
 /// Frames are in global screen coordinates with the origin at the top left of the main screen
 /// and y growing downwards, as window lists and AppleScript give them.
@@ -118,55 +163,108 @@ public enum WindowPlacement {
     ) -> Placement? {
         let ordered = order(screens, current: current)
         let viewer = (screens.first(where: \.isBuiltIn) ?? screens.first)?.visibleFrame.midX ?? 0
-        // The current screen and the external ones come before a built-in screen the user is
-        // not working on, also when making room means moving windows.
-        let preferred = ordered.enumerated().filter { $0.offset == 0 || !$0.element.isBuiltIn }.map(\.element)
-        let others = ordered.enumerated().filter { $0.offset != 0 && $0.element.isBuiltIn }.map(\.element)
-        for screens in [preferred, others] {
-            for screen in screens {
-                if let frame = freeColumns(on: screen, for: action, windows: windows, layout: layout, viewer: viewer) {
+        var fills: [Int: WindowLayout.ScreenFill] = [:]
+        var named: [Int] = []
+        for rule in layout.screens {
+            guard let index = index(of: rule.screen, in: screens), !named.contains(index) else { continue }
+            named.append(index)
+            fills[index] = rule.fill
+        }
+        let groups: [[Int]]
+        if layout.screens.isEmpty {
+            // The current screen and the external ones come before a built-in screen the user
+            // is not working on, also when making room means moving windows.
+            groups = [
+                ordered.enumerated().filter { $0.offset == 0 || !screens[$0.element].isBuiltIn }.map(\.element),
+                ordered.enumerated().filter { $0.offset != 0 && screens[$0.element].isBuiltIn }.map(\.element),
+            ]
+        } else {
+            groups = [named + ordered.filter { !named.contains($0) }]
+        }
+        for group in groups {
+            for index in group {
+                let arrangement = Arrangement(viewer: viewer, fill: fills[index] ?? .nearest)
+                if let frame = freeColumns(
+                    on: screens[index], for: action, windows: windows, layout: layout, arrangement)
+                {
                     return Placement(frame: frame)
                 }
             }
-            for screen in screens {
-                if let placement = makeRoom(on: screen, for: action, windows: windows, layout: layout, viewer: viewer) {
+            for index in group {
+                let arrangement = Arrangement(viewer: viewer, fill: fills[index] ?? .nearest)
+                if let placement = makeRoom(
+                    on: screens[index], for: action, windows: windows, layout: layout, arrangement)
+                {
                     return placement
                 }
             }
         }
         let fallback =
-            screens.first(where: \.isBuiltIn) ?? current.flatMap { screens.indices.contains($0) ? screens[$0] : nil }
-            ?? screens.first
+            named.first ?? screens.firstIndex(where: \.isBuiltIn)
+            ?? current.flatMap { screens.indices.contains($0) ? $0 : nil } ?? screens.indices.first
         guard let fallback else { return nil }
-        let columns = columns(of: fallback, layout: layout)
-        let span = layout.span(of: action, on: fallback)
-        guard let run = runs(of: span, on: fallback, columns: columns.count, viewer: viewer).first else { return nil }
+        let screen = screens[fallback]
+        let columns = columns(of: screen, layout: layout)
+        let span = layout.span(of: action, on: screen)
+        let arrangement = Arrangement(viewer: viewer, fill: fills[fallback] ?? .nearest)
+        guard let run = runs(of: span, on: screen, columns: columns.count, arrangement).first else { return nil }
         return Placement(frame: union(columns[run]))
+    }
+
+    /// How the columns of a screen are preferred: by the user's place `viewer` along the
+    /// screens, or from the side `fill` gives.
+    struct Arrangement {
+        var viewer: Double
+        var fill = WindowLayout.ScreenFill.nearest
+    }
+
+    /// The index in `screens` of the screen `name` names, if one is connected.
+    public static func index(of name: WindowLayout.ScreenName, in screens: [Screen]) -> Int? {
+        let external = screens.indices.filter { !screens[$0].isBuiltIn }.sorted {
+            screens[$0].visibleFrame.midX < screens[$1].visibleFrame.midX
+        }
+        return switch name {
+        case .builtIn: screens.firstIndex(where: \.isBuiltIn)
+        case .left: external.first
+        case .right: external.last
+        }
     }
 
     /// The best free columns side by side on `screen` for a window of `action`.
     private static func freeColumns(
-        on screen: Screen, for action: ProjectAction, windows: [Window], layout: WindowLayout, viewer: Double
+        on screen: Screen, for action: ProjectAction, windows: [Window], layout: WindowLayout,
+        _ arrangement: Arrangement
     ) -> CGRect? {
         let columns = columns(of: screen, layout: layout)
         let span = layout.span(of: action, on: screen)
         let frames = windows.map(\.frame)
-        let free = runs(of: span, on: screen, columns: columns.count, viewer: viewer).first { run in
+        let free = runs(of: span, on: screen, columns: columns.count, arrangement).first { run in
             columns[run].allSatisfy { isFree($0, windows: frames) }
         }
         return free.map { union(columns[$0]) }
     }
 
-    /// How much the user prefers each column of `screen`, 0 for the first choice, given the
-    /// user's place `viewer` along the screens.
-    static func preference(on screen: Screen, columns count: Int, viewer: Double) -> [Int] {
+    /// How much the user prefers each column of `screen`, 0 for the first choice.
+    static func preference(on screen: Screen, columns count: Int, _ arrangement: Arrangement) -> [Int] {
+        var fill = arrangement.fill
+        if fill == .nearest {
+            fill =
+                if screen.visibleFrame.maxX <= arrangement.viewer {
+                    .fromRight
+                } else if screen.visibleFrame.minX >= arrangement.viewer {
+                    .fromLeft
+                } else {
+                    .fromMiddle
+                }
+        }
         let order: [Int]
-        if screen.visibleFrame.maxX <= viewer {
+        switch fill {
+        case .fromRight:
             order = Array((0..<count).reversed())
-        } else if screen.visibleFrame.minX >= viewer {
+        case .fromLeft, .nearest:
             order = Array(0..<count)
-        } else {
-            // In front: from the middle out, the left one first of two as near.
+        case .fromMiddle:
+            // The left one first of two as near the middle.
             let middle = Double(count - 1) / 2
             order = (0..<count).sorted { a, b in
                 let da = abs(Double(a) - middle)
@@ -181,9 +279,9 @@ public enum WindowPlacement {
 
     /// Every run of `span` columns side by side on `screen`, the user's first choice first: the
     /// one with the most preferred column, then the next, and so on.
-    static func runs(of span: Int, on screen: Screen, columns count: Int, viewer: Double) -> [Range<Int>] {
+    static func runs(of span: Int, on screen: Screen, columns count: Int, _ arrangement: Arrangement) -> [Range<Int>] {
         guard span >= 1, count >= span else { return [] }
-        let preference = preference(on: screen, columns: count, viewer: viewer)
+        let preference = preference(on: screen, columns: count, arrangement)
         return (0...(count - span)).map { $0..<$0 + span }.sorted { a, b in
             score(a, preference).lexicographicallyPrecedes(score(b, preference))
         }
@@ -197,7 +295,8 @@ public enum WindowPlacement {
     /// columns there, keeping their order. The arrangement that moves the fewest windows wins,
     /// then the one that keeps the user's preferred columns for the windows that were there.
     private static func makeRoom(
-        on screen: Screen, for action: ProjectAction, windows: [Window], layout: WindowLayout, viewer: Double
+        on screen: Screen, for action: ProjectAction, windows: [Window], layout: WindowLayout,
+        _ arrangement: Arrangement
     ) -> Placement? {
         let columns = columns(of: screen, layout: layout)
         let span = layout.span(of: action, on: screen)
@@ -223,8 +322,8 @@ public enum WindowPlacement {
         for (a, b) in zip(tiles, tiles.dropFirst()) where a.start + a.width > b.start { return nil }
         let blocked = columns.indices.filter { !isFree(columns[$0], windows: loose) }
 
-        let preference = preference(on: screen, columns: columns.count, viewer: viewer)
-        let runs = runs(of: span, on: screen, columns: columns.count, viewer: viewer)
+        let preference = preference(on: screen, columns: columns.count, arrangement)
+        let runs = runs(of: span, on: screen, columns: columns.count, arrangement)
         var best: (rank: [Int], run: Range<Int>, starts: [Int])?
         for starts in arrangements(of: tiles.map(\.width), in: columns.count, avoiding: Set(blocked)) {
             var taken = Set(blocked)
@@ -304,19 +403,19 @@ public enum WindowPlacement {
         }
     }
 
-    /// The screens to try, in order: the current one, the other external ones by distance to
-    /// it, then the built-in ones.
-    static func order(_ screens: [Screen], current: Int?) -> [Screen] {
-        let first = current.flatMap { screens.indices.contains($0) ? screens[$0] : nil }
-        let rest = screens.indices.filter { $0 != current }.map { screens[$0] }
-        let center = first.map { CGPoint(x: $0.visibleFrame.midX, y: $0.visibleFrame.midY) }
-        let external = rest.filter { !$0.isBuiltIn }.enumerated().sorted { a, b in
-            guard let center else { return a.offset < b.offset }
-            let da = distance(center, a.element.visibleFrame)
-            let db = distance(center, b.element.visibleFrame)
-            return da == db ? a.offset < b.offset : da < db
-        }.map(\.element)
-        return (first.map { [$0] } ?? []) + external + rest.filter(\.isBuiltIn)
+    /// The screens to try, by their indices in `screens`, in order: the current one, the other
+    /// external ones by distance to it, then the built-in ones.
+    static func order(_ screens: [Screen], current: Int?) -> [Int] {
+        let first = current.flatMap { screens.indices.contains($0) ? $0 : nil }
+        let rest = screens.indices.filter { $0 != first }
+        let center = first.map { CGPoint(x: screens[$0].visibleFrame.midX, y: screens[$0].visibleFrame.midY) }
+        let external = rest.filter { !screens[$0].isBuiltIn }.sorted { a, b in
+            guard let center else { return a < b }
+            let da = distance(center, screens[a].visibleFrame)
+            let db = distance(center, screens[b].visibleFrame)
+            return da == db ? a < b : da < db
+        }
+        return (first.map { [$0] } ?? []) + external + rest.filter { screens[$0].isBuiltIn }
     }
 
     private static func distance(_ point: CGPoint, _ frame: CGRect) -> Double {

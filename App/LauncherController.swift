@@ -718,17 +718,11 @@ final class LauncherController {
     /// Where the window `action` opens goes, and which windows move first to make room, when
     /// the settings arrange windows.
     private func newWindowPlacement(for action: ProjectAction) -> PlaincontrolCore.WindowPlacement.Placement? {
-        guard let layout = config.windows, let main = NSScreen.screens.first else { return nil }
-        // AppKit puts the origin at the bottom left of the main screen; window lists and
-        // AppleScript at its top left.
-        let screens = NSScreen.screens.map { screen in
-            var frame = screen.visibleFrame
-            frame.origin.y = main.frame.maxY - frame.maxY
-            return PlaincontrolCore.WindowPlacement.Screen(visibleFrame: frame, isBuiltIn: screen.isBuiltIn)
-        }
+        guard let layout = config.windows, !NSScreen.screens.isEmpty else { return nil }
         let mouse = NSEvent.mouseLocation
         return PlaincontrolCore.WindowPlacement.placement(
-            for: action, screens: screens, current: NSScreen.screens.firstIndex { $0.frame.contains(mouse) },
+            for: action, screens: NSScreen.placementScreens,
+            current: NSScreen.screens.firstIndex { $0.frame.contains(mouse) },
             windows: PlaincontrolCore.WindowPlacement.windowsOnScreen(
                 excluding: ProcessInfo.processInfo.processIdentifier),
             layout: layout)
@@ -799,11 +793,23 @@ extension Launcher.Key {
 
 extension NSScreen {
     /// Whether this is the Mac's own display, such as a laptop's.
-    fileprivate var isBuiltIn: Bool {
+    var isBuiltIn: Bool {
         guard let number = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
             return false
         }
         return CGDisplayIsBuiltin(number.uint32Value) != 0
+    }
+
+    /// The screens as ``WindowPlacement`` takes them, in the order of `screens`.
+    static var placementScreens: [PlaincontrolCore.WindowPlacement.Screen] {
+        guard let main = screens.first else { return [] }
+        // AppKit puts the origin at the bottom left of the main screen; window lists and
+        // AppleScript at its top left.
+        return screens.map { screen in
+            var frame = screen.visibleFrame
+            frame.origin.y = main.frame.maxY - frame.maxY
+            return PlaincontrolCore.WindowPlacement.Screen(visibleFrame: frame, isBuiltIn: screen.isBuiltIn)
+        }
     }
 }
 

@@ -100,7 +100,7 @@ So **4** then **5** starts Claude Code in the fourth project. Actions for apps y
       run: wakeonlan 00:11:22:33:44:55
   ```
 - **Apps**: the terminal and editor you use most, and your default browser, until you choose others in the settings.
-- **New windows** go in columns across your screens, like a window manager, starting with the screen under the pointer. The settings set the columns, or turn it off.
+- **New windows** go in columns across your screens, like a window manager, starting with the screen under the pointer. The settings set the columns and, if you like, the order of the screens and the side each fills from, or turn it off.
 
 ## Settings
 

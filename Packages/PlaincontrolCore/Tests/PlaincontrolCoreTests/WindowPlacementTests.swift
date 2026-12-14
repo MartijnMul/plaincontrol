@@ -23,10 +23,12 @@ import Testing
     }
 
     func placement(
-        for action: ProjectAction, screens: [WindowPlacement.Screen], current: Int?, windows: [CGRect]
+        for action: ProjectAction, screens: [WindowPlacement.Screen], current: Int?, windows: [CGRect],
+        layout: WindowLayout? = nil
     ) -> WindowPlacement.Placement? {
         WindowPlacement.placement(
-            for: action, screens: screens, current: current, windows: windows.map(window), layout: layout)
+            for: action, screens: screens, current: current, windows: windows.map(window),
+            layout: layout ?? self.layout)
     }
 
     func window(_ frame: CGRect) -> WindowPlacement.Window {
@@ -68,10 +70,13 @@ import Testing
     @Test func fillsAScreenToTheRightFromLeftToRight() {
         let far = WindowPlacement.Screen(
             visibleFrame: CGRect(x: 2320, y: -1410, width: 2560, height: 1410), isBuiltIn: false)
-        #expect(WindowPlacement.preference(on: far, columns: 3, viewer: 800) == [0, 1, 2])
-        #expect(WindowPlacement.preference(on: left, columns: 3, viewer: 800) == [2, 1, 0])
-        #expect(WindowPlacement.preference(on: right, columns: 3, viewer: 800) == [1, 0, 2])
-        #expect(WindowPlacement.preference(on: right, columns: 4, viewer: 800) == [2, 0, 1, 3])
+        #expect(WindowPlacement.preference(on: far, columns: 3, WindowPlacement.Arrangement(viewer: 800)) == [0, 1, 2])
+        #expect(
+            WindowPlacement.preference(on: left, columns: 3, WindowPlacement.Arrangement(viewer: 800)) == [2, 1, 0])
+        #expect(
+            WindowPlacement.preference(on: right, columns: 3, WindowPlacement.Arrangement(viewer: 800)) == [1, 0, 2])
+        #expect(
+            WindowPlacement.preference(on: right, columns: 4, WindowPlacement.Arrangement(viewer: 800)) == [2, 0, 1, 3])
     }
 
     @Test func fillsTheBuiltInScreenFromLeftToRight() {
@@ -96,7 +101,7 @@ import Testing
         let far = WindowPlacement.Screen(
             visibleFrame: CGRect(x: -5360, y: -1410, width: 2560, height: 1410), isBuiltIn: false)
         let order = WindowPlacement.order([laptop, far, left, right], current: 3)
-        #expect(order == [right, left, far, laptop])
+        #expect(order == [3, 2, 1, 0])
     }
 
     @Test func countsAColumnAsTakenFromAQuarterCovered() {
@@ -187,5 +192,68 @@ import Testing
         let windows = columns(right) + columns(left)
         let placed = frame(for: .claude, screens: [left, right], current: 1, windows: windows)
         #expect(placed == columns(right)[0])
+    }
+
+    // MARK: The order the settings give
+
+    var ordered: WindowLayout {
+        var layout = layout
+        layout.screens = [
+            .init(screen: .left, fill: .fromRight), .init(screen: .builtIn, fill: .fromMiddle),
+        ]
+        return layout
+    }
+
+    @Test func namesScreensByWhereTheyAre() {
+        #expect(WindowPlacement.index(of: .builtIn, in: screens) == 0)
+        #expect(WindowPlacement.index(of: .left, in: screens) == 1)
+        #expect(WindowPlacement.index(of: .right, in: screens) == 2)
+        #expect(WindowPlacement.index(of: .left, in: [right, laptop]) == 0)
+        #expect(WindowPlacement.index(of: .right, in: [right, laptop]) == 0)
+        #expect(WindowPlacement.index(of: .left, in: [laptop]) == nil)
+        #expect(WindowPlacement.index(of: .builtIn, in: [left, right]) == nil)
+    }
+
+    @Test func fillsTheScreensInTheOrderTheSettingsGiveWhereverThePointerIs() {
+        var windows: [CGRect] = []
+        let expected = [
+            columns(left)[2], columns(left)[1], columns(left)[0], columns(laptop)[0], columns(laptop)[1],
+            columns(right)[1],
+        ]
+        for frame in expected {
+            let placed = placement(for: .claude, screens: screens, current: 2, windows: windows, layout: ordered)
+            #expect(placed?.frame == frame)
+            windows.append(frame)
+        }
+    }
+
+    @Test func fillsEachScreenFromTheSideTheSettingsGive() {
+        let screen = WindowPlacement.Screen(visibleFrame: .zero, isBuiltIn: false)
+        let preference = { (fill: WindowLayout.ScreenFill) in
+            WindowPlacement.preference(on: screen, columns: 4, WindowPlacement.Arrangement(viewer: 0, fill: fill))
+        }
+        #expect(preference(.fromLeft) == [0, 1, 2, 3])
+        #expect(preference(.fromRight) == [3, 2, 1, 0])
+        #expect(preference(.fromMiddle) == [2, 0, 1, 3])
+    }
+
+    @Test func takesFreeColumnsOnALaterScreenBeforeMovingWindows() {
+        // One free column on the left screen, not enough for the editor without sliding.
+        let windows = [columns(left)[0], columns(left)[2]]
+        let placed = placement(for: .editor, screens: screens, current: 2, windows: windows, layout: ordered)
+        #expect(placed == WindowPlacement.Placement(frame: columns(laptop)[0].union(columns(laptop)[1])))
+    }
+
+    @Test func goesOnTheFirstScreenTheSettingsNameWhenAllAreTaken() {
+        let windows = columns(right) + columns(left) + columns(laptop)
+        let placed = placement(for: .claude, screens: screens, current: 0, windows: windows, layout: ordered)
+        #expect(placed?.frame == columns(left)[2])
+    }
+
+    @Test func skipsScreensThatAreNotConnected() {
+        var layout = layout
+        layout.screens = [.init(screen: .right, fill: .fromRight), .init(screen: .builtIn, fill: .fromLeft)]
+        let placed = placement(for: .claude, screens: [laptop], current: 0, windows: [], layout: layout)
+        #expect(placed?.frame == columns(laptop)[0])
     }
 }

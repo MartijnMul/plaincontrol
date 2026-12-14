@@ -27,7 +27,8 @@ import Testing
             ProjectCommand(name: "Off", run: "ssh desktop 'sudo shutdown -h now'"),
         ],
         windows: WindowLayout(
-            builtInColumns: 1, externalColumns: 4, gap: 12.5, editorBuiltInColumns: 1, editorExternalColumns: 3))
+            builtInColumns: 1, externalColumns: 4, gap: 12.5, editorBuiltInColumns: 1, editorExternalColumns: 3,
+            screens: [.init(screen: .left, fill: .fromRight), .init(screen: .builtIn)]))
 
     @Test func templateIsTheDefaults() throws {
         #expect(try LauncherConfigFile.parse(LauncherConfigFile.template) == LauncherConfig())
@@ -296,6 +297,7 @@ import Testing
         #expect(Set(try properties("commands").keys) == Self.keys(of: LauncherConfigFile.Command()))
         #expect(Set(try properties("windows").keys) == Self.keys(of: LauncherConfigFile.Windows()))
         #expect(Set(try properties("windows", "editor").keys) == Self.keys(of: LauncherConfigFile.Columns()))
+        #expect(Set(try properties("windows", "screens").keys) == Self.keys(of: LauncherConfigFile.ScreenEntry()))
         #expect(schema["additionalProperties"] as? Bool == false)
     }
 
@@ -308,6 +310,16 @@ import Testing
         }
         for value in try #require(settings["actionOrder"]?["enum"] as? [String]) {
             #expect(throws: Never.self) { try LauncherConfigFile.parse("actionOrder: \(value)\n") }
+        }
+        let screens = try properties("windows", "screens")
+        for value in try #require(screens["screen"]?["enum"] as? [String]) {
+            #expect(throws: Never.self) {
+                try LauncherConfigFile.parse("windows:\n  screens:\n    - screen: \(value)\n")
+            }
+        }
+        for value in try #require(screens["fill"]?["enum"] as? [String]) {
+            let text = "windows:\n  screens:\n    - screen: left\n      fill: \(value)\n"
+            #expect(throws: Never.self) { try LauncherConfigFile.parse(text) }
         }
     }
 
