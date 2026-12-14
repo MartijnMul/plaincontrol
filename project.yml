@@ -16,8 +16,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.7.3"
-    CURRENT_PROJECT_VERSION: "11"
+    MARKETING_VERSION: "0.7.4"
+    CURRENT_PROJECT_VERSION: "12"
 
 targets:
   Plaincontrol:
