@@ -64,13 +64,16 @@ import Testing
         defer { try? FileManager.default.removeItem(at: app) }
         try writeAsar(
             [
-                "i18n/de-DE.json": #"{"hSyWJr4x1N": "Ordner: {value}"}"#,
+                "i18n/de-DE.json": #"{"hSyWJr4x1N": "Ordner: {value}", "LAJFKqmd8k": "Umgebung: {value}"}"#,
                 "i18n/ja-JP.json": #"{"hSyWJr4x1N": "フォルダー：{value}"}"#,
                 "i18n/dynamic/fr-FR.json": #"{"hSyWJr4x1N": "Dossier : {value}"}"#,
             ], to: app.appending(path: "Contents/Resources/ion-dist.asar"))
 
         #expect(
-            ClaudeDesktop.folderButtonLabels(inAppAt: app) == ["Folder: {value}", "Ordner: {value}", "フォルダー：{value}"])
+            ClaudeDesktop.folderButtonLabels(inAppAt: app) == [
+                "Folder: {value}", "Repository: {value}", "Environment: {value}", "Ordner: {value}",
+                "Umgebung: {value}", "フォルダー：{value}",
+            ])
     }
 
     @Test func tellsTheFolderButtonByItsLabel() {

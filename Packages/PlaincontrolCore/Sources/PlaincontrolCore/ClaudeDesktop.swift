@@ -4,10 +4,9 @@ import Foundation
 /// instead of a terminal.
 ///
 /// The app has no way for other apps to open a session in a folder in a window of its own: a
-/// link with a folder shows the session in its main window and asks the user to trust that
-/// folder every time, trusted before or not, and only a link without a folder opens a window of
-/// its own. Its File menu does open a new session in a window of its own, and the folder picker
-/// in that window sets the folder without asking, for any folder Claude Code has worked in.
+/// link with a folder shows the session in its main window, and only a link without a folder
+/// opens a window of its own. That window starts in the folder the app had last, and its folder
+/// picker sets another, for any folder Claude Code has worked in.
 public enum ClaudeDesktop {
     public static let bundleIdentifier = "com.anthropic.claudefordesktop"
 
@@ -16,8 +15,14 @@ public enum ClaudeDesktop {
     /// new window.
     public static let codeURL = URL(string: "claude://code/new")!
 
+    /// The link that opens a new Claude Code session in a window of its own, in the folder the
+    /// app had last, since December 2026. The app takes it as ``codeURL`` when it has any other
+    /// parameter, such as a folder, while it starts, and in earlier versions.
+    public static let newWindowURL = URL(string: "claude://code/new?window=new")!
+
     /// The link that shows a new Claude Code session in `folder` in the app's main window,
-    /// once the user has answered whether to trust the folder.
+    /// once the user has answered whether to trust the folder. Since December 2026 the app asks
+    /// no more for a folder it trusts already, unless the main window holds an unsent prompt.
     ///
     /// The app reads the query as a web form does, where `+` stands for a space, so everything
     /// but unreserved characters and slashes is percent-encoded.
@@ -34,12 +39,13 @@ public enum ClaudeDesktop {
     /// The ids of those titles in the app's translations.
     static let newWindowMessageIDs = ["2vdAD6X8CX", "U//bQDu9Yk"]
 
-    /// The English label of the folder button in a session's window, `{value}` standing for
-    /// the folder, or for the text that asks for one while it has none.
-    public static let folderButtonLabel = "Folder: {value}"
+    /// The English labels of the folder button in a session's window, `{value}` standing for
+    /// the folder, or for the text that asks for one while it has none. The button goes by what
+    /// the window starts with: a folder, a repository or an environment.
+    public static let folderButtonLabels: Set = ["Folder: {value}", "Repository: {value}", "Environment: {value}"]
 
-    /// The id of that label in the app's translations.
-    static let folderButtonMessageID = "hSyWJr4x1N"
+    /// The ids of those labels in the app's translations.
+    static let folderButtonMessageIDs = ["hSyWJr4x1N", "/17vFTdic2", "LAJFKqmd8k"]
 
     /// The titles the menu item for a new window has in the languages of the desktop app at
     /// `app`, so it is found whichever language the app shows its menus in.
@@ -50,8 +56,8 @@ public enum ClaudeDesktop {
 
     /// The labels the folder button has in the languages of the desktop app at `app`.
     public static func folderButtonLabels(inAppAt app: URL) -> Set<String> {
-        translations(of: [folderButtonMessageID], inAppAt: app, archive: "ion-dist.asar", directory: "i18n")
-            .union([folderButtonLabel])
+        translations(of: folderButtonMessageIDs, inAppAt: app, archive: "ion-dist.asar", directory: "i18n")
+            .union(folderButtonLabels)
     }
 
     /// Whether `description`, what a button in the window says it is, is the folder button's

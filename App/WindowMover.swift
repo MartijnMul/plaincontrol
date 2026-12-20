@@ -48,15 +48,17 @@ struct WindowMover {
     /// Moves a window that is on screen now, found by its process and frame.
     static func move(_ move: PlaincontrolCore.WindowPlacement.Move) {
         let app = AXUIElementCreateApplication(move.window.processIdentifier)
-        let target = windows(of: app).first { window in
-            guard let frame = frame(of: window) else { return false }
-            let edges = [
-                frame.minX - move.window.frame.minX, frame.minY - move.window.frame.minY,
-                frame.width - move.window.frame.width, frame.height - move.window.frame.height,
-            ]
-            return edges.allSatisfy { abs($0) < 1 }
-        }
+        let target = windows(of: app).first { window($0, isAt: move.window.frame) }
         if let target { place(target, at: move.frame) }
+    }
+
+    /// Whether `window` is at `frame`, give or take a rounding.
+    static func window(_ window: AXUIElement, isAt other: CGRect) -> Bool {
+        guard let frame = frame(of: window) else { return false }
+        let edges = [
+            frame.minX - other.minX, frame.minY - other.minY, frame.width - other.width, frame.height - other.height,
+        ]
+        return edges.allSatisfy { abs($0) < 1 }
     }
 
     private func move(_ window: AXUIElement) {
