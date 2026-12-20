@@ -50,11 +50,15 @@ enum ClaudeDesktopWindow {
     ) async throws(Failure) {
         // The labels take a moment to read, so they are read while the window opens.
         let labels = Task.detached { ClaudeDesktop.folderButtonLabels(inAppAt: app) }
+        let sidebarLabels = Task.detached { ClaudeDesktop.hideSidebarLabels(inAppAt: app) }
         let wanted = Set([folder, URL(filePath: folder).resolvingSymlinksInPath().path(percentEncoded: false)])
 
         var (window, placement) = try await newWindow(app: app, makeRoom: makeRoom)
         if let placement { WindowMover.place(window, at: placement.frame) }
-        let choice = await choose(wanted, in: window, labels: await labels.value)
+        // The app opens a window with the sidebar when it was shown last, which leaves a window in
+        // a column too little room, or makes it wider than the column.
+        let sidebar = placement == nil ? [] : await sidebarLabels.value
+        let choice = await choose(wanted, in: window, labels: await labels.value, hidingSidebar: sidebar)
         if choice != .chosen {
             log.notice(
                 "The desktop app's folder picker did not set the folder (\(choice.rawValue, privacy: .public)); using a link"
@@ -76,13 +80,40 @@ enum ClaudeDesktopWindow {
             guard await poll(seconds: 3, { shows(wanted, in: opened) ? true : nil }) != nil else {
                 throw .folderNotChosen
             }
+            await hideSidebar(in: window, labels: sidebar)
         }
-        // The app may restore its own size for the window once it shows it.
-        if let placement { WindowMover.place(window, at: placement.frame) }
+        // The app may restore its own size for the window once it shows it, and lets it get
+        // narrower only a moment after the sidebar is gone.
+        if let placement {
+            let opened = window
+            _ = await poll(seconds: 1) {
+                WindowMover.place(opened, at: placement.frame)
+                return WindowMover.window(opened, isAt: placement.frame) ? true : nil
+            }
+        }
     }
 
-    /// Chooses the folder at one of the paths `wanted` in the folder picker of `window`.
-    private static func choose(_ wanted: Set<String>, in window: AXUIElement, labels: Set<String>) async -> Choice {
+    /// Hides the sidebar of `window`, when a button with one of `labels` says it is shown.
+    private static func hideSidebar(in window: AXUIElement, labels: Set<String>) async {
+        func button() -> AXUIElement? {
+            first(in: window) {
+                string($0, kAXRoleAttribute) == kAXButtonRole
+                    && string($0, kAXDescriptionAttribute).map(labels.contains) == true
+            }
+        }
+        guard !labels.isEmpty else { return }
+        for _ in 0..<5 {
+            guard let shown = button() else { return }
+            AXUIElementPerformAction(shown, kAXPressAction as CFString)
+            _ = await poll(seconds: 0.6) { button() == nil ? true : nil }
+        }
+    }
+
+    /// Chooses the folder at one of the paths `wanted` in the folder picker of `window`, after
+    /// hiding its sidebar by the labels `sidebar` of the button for that, if any.
+    private static func choose(
+        _ wanted: Set<String>, in window: AXUIElement, labels: Set<String>, hidingSidebar sidebar: Set<String>
+    ) async -> Choice {
         // A window can start without a folder, and then only the label tells the button apart.
         func folderButton() -> AXUIElement? {
             first(in: window) {
@@ -94,6 +125,7 @@ enum ClaudeDesktopWindow {
             }
         }
         guard let button = await poll(seconds: 5, folderButton) else { return .noFolderButton }
+        await hideSidebar(in: window, labels: sidebar)
         if shownFolder(button).map(wanted.contains) == true { return .chosen }
 
         // A press right after the window appears can come before the page listens to it.

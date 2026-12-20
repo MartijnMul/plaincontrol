@@ -60,6 +60,13 @@ public enum ClaudeDesktop {
             .union(folderButtonLabels)
     }
 
+    /// The labels the button that hides a window's sidebar has in the languages of the desktop app
+    /// at `app`. While the sidebar is hidden, the button has another label.
+    public static func hideSidebarLabels(inAppAt app: URL) -> Set<String> {
+        translations(of: ["WB0Ad2QFAl"], inAppAt: app, archive: "ion-dist.asar", directory: "i18n")
+            .union(["Hide sidebar"])
+    }
+
     /// Whether `description`, what a button in the window says it is, is the folder button's
     /// label in one of `labels`, for any folder or none.
     public static func isFolderButton(described description: String, labels: Set<String>) -> Bool {

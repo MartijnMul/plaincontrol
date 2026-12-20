@@ -76,6 +76,18 @@ import Testing
             ])
     }
 
+    @Test func findsTheSidebarButtonLabelInEveryLanguage() throws {
+        let app = FileManager.default.temporaryDirectory.appending(path: "ClaudeDesktopTests-\(UUID()).app")
+        defer { try? FileManager.default.removeItem(at: app) }
+        try writeAsar(
+            [
+                "i18n/de-DE.json":
+                    #"{"WB0Ad2QFAl": "Seitenleiste ausblenden", "gkXeJYcfhx": "Seitenleiste einblenden"}"#
+            ], to: app.appending(path: "Contents/Resources/ion-dist.asar"))
+
+        #expect(ClaudeDesktop.hideSidebarLabels(inAppAt: app) == ["Hide sidebar", "Seitenleiste ausblenden"])
+    }
+
     @Test func tellsTheFolderButtonByItsLabel() {
         let labels: Set = ["Folder: {value}", "Dossier : {value}", "{value} (folder)"]
         #expect(ClaudeDesktop.isFolderButton(described: "Folder: Choose folder…", labels: labels))
